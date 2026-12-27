@@ -75,9 +75,6 @@ public sealed class SettingsStore
     private string CookiesPath => Path.Combine(Directory, "cookies.bin");
     private string SessionPath => Path.Combine(Directory, "session.json");
 
-    /// <summary>Plain-text cookie jar that yt-dlp reads. Lives in the user's LocalAppData (user-only ACL).</summary>
-    public string YtdlCookiesPath => Path.Combine(Directory, "ytdl-cookies.txt");
-
     public AppSettings Settings { get; private set; } = new();
 
     public SettingsStore()
@@ -149,16 +146,15 @@ public sealed class SettingsStore
         }
     }
 
-    public void SaveCookies(string cookies, string netscapeForYtdl)
+    public void SaveCookies(string cookies)
     {
         var enc = ProtectedData.Protect(Encoding.UTF8.GetBytes(cookies), null, DataProtectionScope.CurrentUser);
         File.WriteAllBytes(CookiesPath, enc);
-        File.WriteAllText(YtdlCookiesPath, netscapeForYtdl);
     }
 
     public void ClearCookies()
     {
         File.Delete(CookiesPath);
-        File.Delete(YtdlCookiesPath);
+        File.Delete(Path.Combine(Directory, "ytdl-cookies.txt"));
     }
 }

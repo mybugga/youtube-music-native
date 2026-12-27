@@ -16,6 +16,7 @@ public sealed partial class PlaybackService : ObservableObject, IDisposable
     private const int MaxConsecutiveErrors = 3;
 
     private readonly MpvPlayer _mpv;
+    private readonly PlaybackCookieFiles _playbackCookies;
     private readonly InnerTubeClient _api;
     private readonly SettingsStore _store;
     private readonly Dispatcher _ui;
@@ -77,7 +78,7 @@ public sealed partial class PlaybackService : ObservableObject, IDisposable
         _sessionTimer.Start();
 
         _mpv = new MpvPlayer(UpdateService.YtdlpPath(store));
-        RefreshYtdlOptions();
+        _playbackCookies = new PlaybackCookieFiles(store.Directory);
 
         _mpv.PositionChanged += pos =>
         {
@@ -135,6 +136,7 @@ public sealed partial class PlaybackService : ObservableObject, IDisposable
         };
         // mpv/yt-dlp warnings go to a small per-session log for troubleshooting playback failures.
         AppLog.Open(store.Directory);
+        _playbackCookies.Clear();
         _mpv.Log += line =>
         {
             if (line.Contains("ytdl_hook") || line.Contains("ERROR")) _lastYtdlError = line;
@@ -144,13 +146,6 @@ public sealed partial class PlaybackService : ObservableObject, IDisposable
         _volume = store.Settings.Volume;
         _autoplay = store.Settings.Autoplay;
         _mpv.SetVolume(_volume);
-    }
-
-    /// <summary>Re-applies yt-dlp options (call after login/logout).</summary>
-    public void RefreshYtdlOptions()
-    {
-        var cookies = _api.IsLoggedIn ? _store.YtdlCookiesPath : null;
-        _mpv.SetYtdlOptions(cookies, FindJsRuntime());
     }
 
     public void PlayList(IReadOnlyList<Track> tracks, int index) => Start(Queue.ReplaceAndPlay(tracks, index));
@@ -231,6 +226,18 @@ public sealed partial class PlaybackService : ObservableObject, IDisposable
     private void Start(Track? track, double startAt = 0)
     {
         if (track is null) return;
+        string? cookiesFile;
+        try
+        {
+            cookiesFile = _playbackCookies.Create(_api.Auth);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            WriteLog("Couldn't prepare playback cookies: " + ex.Message);
+            ShowStatus("Couldn't prepare your sign-in for playback.");
+            return;
+        }
+
         _waitingForNetwork = null;
         _stopped = false;
         _resumeAt = null;
@@ -243,7 +250,7 @@ public sealed partial class PlaybackService : ObservableObject, IDisposable
         _lastPostedPosition = -1;
         IsBuffering = true;
         _lastYtdlError = null;
-        _mpv.PlayVideo(track.VideoId, startAt);
+        _mpv.PlayVideo(track.VideoId, startAt, cookiesFile, FindJsRuntime());
         TimelineReset?.Invoke();
         _ = ExtendWithRadioAsync();
         SaveSession();
@@ -425,5 +432,6 @@ public sealed partial class PlaybackService : ObservableObject, IDisposable
     {
         _sessionTimer.Stop();
         _mpv.Dispose();
+        _playbackCookies.Clear();
     }
 }

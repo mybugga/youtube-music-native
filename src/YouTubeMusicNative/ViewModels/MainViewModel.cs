@@ -169,7 +169,7 @@ public sealed partial class MainViewModel : ObservableObject
             foreach (var page in _history.Select(h => h.Page).OfType<PlaylistViewModel>().Distinct())
                 page.OnRemoveFailed(playlistId, track);
         };
-        Login = new LoginViewModel(api, store, playback, OnLoggedInChanged);
+        Login = new LoginViewModel(api, store, OnLoggedInChanged);
         Login.TryRestore();
 
         _searchDebounce = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };

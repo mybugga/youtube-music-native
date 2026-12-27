@@ -68,24 +68,21 @@ public sealed class MpvPlayer : IDisposable
         _eventThread.Start();
     }
 
-    /// <summary>Extra yt-dlp options (cookies file, JS runtime). Read by the ytdl hook on every load.</summary>
-    public void SetYtdlOptions(string? cookiesFile, string? jsRuntime)
+    /// <param name="startAt">Seconds to start from (resuming); 0 = the beginning.</param>
+    public void PlayVideo(string videoId, double startAt, string? cookiesFile, string? jsRuntime)
     {
         var parts = new List<string>();
-        if (!string.IsNullOrEmpty(cookiesFile) && File.Exists(cookiesFile))
+        if (cookiesFile is not null)
             parts.Add("cookies=" + Quote(cookiesFile));
         if (!string.IsNullOrEmpty(jsRuntime))
             parts.Add("js-runtimes=" + Quote(jsRuntime));
-        MpvNative.SetPropertyString(_ctx, "ytdl-raw-options", string.Join(",", parts));
-    }
 
-    /// <param name="startAt">Seconds to start from (resuming); 0 = the beginning.</param>
-    public void PlayVideo(string videoId, double startAt = 0)
-    {
-        // "start" applies to every later file too, so always set it (to "none" when not resuming).
-        MpvNative.SetPropertyString(_ctx, "start",
-            startAt > 0 ? startAt.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) : "none");
-        Command("loadfile", "https://music.youtube.com/watch?v=" + videoId, "replace");
+        // Keep the cookie path with this load even when the next track is queued before it starts.
+        var start = startAt > 0 ? startAt.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) : "none";
+        var options = "start=" + start;
+        if (parts.Count > 0)
+            options += ",ytdl-raw-options=" + Quote(string.Join(",", parts));
+        Command("loadfile", "https://music.youtube.com/watch?v=" + videoId, "replace", "-1", options);
         SetPaused(false);
     }
 

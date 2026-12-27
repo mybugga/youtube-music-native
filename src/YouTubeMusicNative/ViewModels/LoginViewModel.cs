@@ -10,7 +10,7 @@ using YouTubeMusicNative.Views;
 
 namespace YouTubeMusicNative.ViewModels;
 
-public sealed partial class LoginViewModel(InnerTubeClient api, SettingsStore store, PlaybackService playback, Action loggedInChanged)
+public sealed partial class LoginViewModel(InnerTubeClient api, SettingsStore store, Action loggedInChanged)
     : ObservableObject
 {
     // CookieSource values: "gecko|<browser name>|<profiles folder>" when the session is read from a Firefox-family
@@ -88,18 +88,12 @@ public sealed partial class LoginViewModel(InnerTubeClient api, SettingsStore st
             && Auth.Parse(fresh) is { } current)
         {
             api.Auth = current;
-            store.SaveCookies(current.CookieHeader, current.ToNetscape());
-            playback.RefreshYtdlOptions();
+            store.SaveCookies(current.CookieHeader);
             return;
         }
 
         if (store.LoadCookies() is { } saved && Auth.Parse(saved) is { } auth)
-        {
             api.Auth = auth;
-            // Rewrite yt-dlp's jar in case it was deleted.
-            if (!File.Exists(store.YtdlCookiesPath)) store.SaveCookies(auth.CookieHeader, auth.ToNetscape());
-            playback.RefreshYtdlOptions();
-        }
     }
 
     /// <summary>"Sign in" from elsewhere in the app: uses the first (best) option for this PC.</summary>
@@ -294,7 +288,6 @@ public sealed partial class LoginViewModel(InnerTubeClient api, SettingsStore st
         store.Settings.CookieSource = null;
         RefreshSignInOptions();
         store.Save();
-        playback.RefreshYtdlOptions();
         IsError = false;
         Message = "Signed out of YouTube Music Native. (Your browser stays signed in.)";
         RaiseLoginState();
@@ -305,10 +298,9 @@ public sealed partial class LoginViewModel(InnerTubeClient api, SettingsStore st
     {
         _browserWait?.Cancel();
         api.Auth = auth;
-        store.SaveCookies(auth.CookieHeader, auth.ToNetscape());
+        store.SaveCookies(auth.CookieHeader);
         store.Settings.CookieSource = source;
         store.Save();
-        playback.RefreshYtdlOptions();
         IsError = false;
         Message = message;
         RaiseLoginState();
