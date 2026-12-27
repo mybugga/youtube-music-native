@@ -48,7 +48,6 @@ public sealed class AppSettings
 
     /// <summary>The version that ran last time; a newer one starting up shows "Updated to …".</summary>
     public string? LastRunVersion { get; set; }
-    public DateTime LastYtdlpUpdate { get; set; }
 }
 
 /// <summary>What was playing when the app last closed, so it can pick up where it left off.</summary>

@@ -34,10 +34,11 @@ public static class GeckoCookies
 
             // First-party cookies only (empty originAttributes); prefer the .youtube.com domain cookie
             // over host-specific duplicates.
+            // ST-* cookies can accumulate until YouTube rejects the Cookie header with HTTP 413.
             const string sql =
                 "SELECT name, value FROM moz_cookies " +
                 "WHERE (host = '.youtube.com' OR host = 'youtube.com' OR host = 'music.youtube.com' OR host = 'www.youtube.com') " +
-                "AND originAttributes = '' " +
+                "AND originAttributes = '' AND name NOT GLOB 'ST-*' " +
                 "ORDER BY CASE host WHEN '.youtube.com' THEN 0 ELSE 1 END";
 
             var cookies = new Dictionary<string, string>();

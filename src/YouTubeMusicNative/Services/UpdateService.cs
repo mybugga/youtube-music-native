@@ -21,6 +21,7 @@ public sealed partial class UpdateService : ObservableObject, IDisposable
 
     private static readonly TimeSpan CheckInterval = TimeSpan.FromHours(6);
     private static readonly TimeSpan YtdlpInterval = TimeSpan.FromDays(1);
+    private const string YtdlpUpdateStampSuffix = ".last-update";
 
     private readonly SettingsStore _store;
     private readonly HttpClient _http;
@@ -40,11 +41,11 @@ public sealed partial class UpdateService : ObservableObject, IDisposable
         _timer.Tick += async (_, _) =>
         {
             _timer.Interval = CheckInterval;
-            if (_store.Settings.CheckForUpdates) await CheckAsync(userInitiated: false);
+            if (IsInstalled && _store.Settings.CheckForUpdates) await CheckAsync(userInitiated: false);
             await UpdateYtdlpAsync();
         };
-        if (IsInstalled) _timer.Start();
-        else Status = "Development build: updates are turned off.";
+        _timer.Start();
+        if (!IsInstalled) Status = "Development build: app updates are turned off.";
 
         // First start after an update: say so (and offer the release notes) for a little while.
         var last = ParseVersion(store.Settings.LastRunVersion);
@@ -375,11 +376,10 @@ public sealed partial class UpdateService : ObservableObject, IDisposable
     private async Task UpdateYtdlpAsync()
     {
         var exe = YtdlpPath(_store);
-        if (!File.Exists(exe) || DateTime.UtcNow - _store.Settings.LastYtdlpUpdate < YtdlpInterval) return;
-        _store.Settings.LastYtdlpUpdate = DateTime.UtcNow;
-        _store.Save();
         try
         {
+            if (!ShouldUpdateYtdlp(exe, DateTime.UtcNow)) return;
+
             using var process = Process.Start(new ProcessStartInfo(exe, "-U")
             {
                 UseShellExecute = false,
@@ -388,14 +388,26 @@ public sealed partial class UpdateService : ObservableObject, IDisposable
                 RedirectStandardError = true,
             });
             if (process is null) return;
-            var output = await process.StandardOutput.ReadToEndAsync();
+            var output = process.StandardOutput.ReadToEndAsync();
+            var error = process.StandardError.ReadToEndAsync();
             await process.WaitForExitAsync();
-            AppLog.Write("yt-dlp -U: " + output.Trim().Replace(Environment.NewLine, " | "));
+            var details = string.Join(Environment.NewLine, await output, await error).Trim();
+            AppLog.Write($"yt-dlp -U (exit {process.ExitCode}): " + details.Replace(Environment.NewLine, " | "));
+            if (process.ExitCode == 0) File.WriteAllText(exe + YtdlpUpdateStampSuffix, "");
         }
         catch (Exception ex)
         {
             AppLog.Write("yt-dlp -U failed: " + ex.Message);
         }
+    }
+
+    internal static bool ShouldUpdateYtdlp(string exe, DateTime now)
+    {
+        if (!File.Exists(exe)) return false;
+        // Builds may share app settings, but each copy of yt-dlp has its own update history.
+        var lastCheck = File.GetLastWriteTimeUtc(exe + YtdlpUpdateStampSuffix);
+        var elapsed = now - lastCheck;
+        return lastCheck < File.GetLastWriteTimeUtc(exe) || elapsed < TimeSpan.Zero || elapsed >= YtdlpInterval;
     }
 
     /// <summary>"v1.2.3" / "1.2" → 1.2.3 / 1.2.0; null if it isn't a version.</summary>
