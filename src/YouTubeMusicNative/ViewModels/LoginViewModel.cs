@@ -89,6 +89,7 @@ public sealed partial class LoginViewModel(InnerTubeClient api, SettingsStore st
         {
             api.Auth = current;
             store.SaveCookies(current.CookieHeader, current.ToNetscape());
+            playback.RefreshYtdlOptions();
             return;
         }
 
@@ -97,6 +98,7 @@ public sealed partial class LoginViewModel(InnerTubeClient api, SettingsStore st
             api.Auth = auth;
             // Rewrite yt-dlp's jar in case it was deleted.
             if (!File.Exists(store.YtdlCookiesPath)) store.SaveCookies(auth.CookieHeader, auth.ToNetscape());
+            playback.RefreshYtdlOptions();
         }
     }
 
