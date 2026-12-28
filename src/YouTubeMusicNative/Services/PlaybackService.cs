@@ -229,7 +229,7 @@ public sealed partial class PlaybackService : ObservableObject, IDisposable
         string? cookiesFile;
         try
         {
-            cookiesFile = _playbackCookies.Create(_api.Auth);
+            cookiesFile = _playbackCookies.Create(RefreshPlaybackAuth());
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -255,6 +255,30 @@ public sealed partial class PlaybackService : ObservableObject, IDisposable
         _ = ExtendWithRadioAsync();
         SaveSession();
         _ = WaitIfOfflineAsync(track, startAt);
+    }
+
+    private Auth? RefreshPlaybackAuth()
+    {
+        var saved = _api.Auth;
+        if (GeckoCookies.LinkedBrowser(_store.Settings.CookieSource)?.GeckoProfilesDir is not { } profilesDir)
+            return saved;
+
+        try
+        {
+            var header = GeckoCookies.ReadYouTubeCookieHeader(profilesDir);
+            if (header is not null && header != saved?.CookieHeader && Auth.Parse(header) is { } fresh)
+            {
+                // Use the current browser session even if persisting it fails.
+                _api.Auth = fresh;
+                _store.SaveCookies(fresh.CookieHeader);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            WriteLog("Couldn't refresh the linked browser session: " + ex.Message);
+        }
+
+        return _api.Auth;
     }
 
     /// <summary>

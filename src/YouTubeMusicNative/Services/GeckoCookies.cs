@@ -10,6 +10,13 @@ namespace YouTubeMusicNative.Services;
 /// </summary>
 public static class GeckoCookies
 {
+    internal static BrowserInfo? LinkedBrowser(string? source)
+    {
+        if (source == "firefox") return new BrowserInfo("Firefox", DefaultBrowser.FirefoxProfiles);
+        if (source?.Split('|') is ["gecko", var name, var dir]) return new BrowserInfo(name, dir);
+        return null;
+    }
+
     /// <summary>The browser has at least one profile with a cookie database.</summary>
     public static bool HasProfile(string profilesDir) => FindProfileDb(profilesDir) is not null;
 
@@ -23,8 +30,7 @@ public static class GeckoCookies
         var db = FindProfileDb(profilesDir);
         if (db is null) return null;
 
-        var temp = Path.Combine(Path.GetTempPath(), "YouTubeMusicNative-cookies-" + Environment.ProcessId);
-        Directory.CreateDirectory(temp);
+        var temp = Directory.CreateTempSubdirectory("YouTubeMusicNative-cookies-").FullName;
         var copy = Path.Combine(temp, "cookies.sqlite");
         try
         {

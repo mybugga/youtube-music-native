@@ -14,8 +14,7 @@ public sealed partial class LoginViewModel(InnerTubeClient api, SettingsStore st
     : ObservableObject
 {
     // CookieSource values: "gecko|<browser name>|<profiles folder>" when the session is read from a Firefox-family
-    // browser (re-read at every start), "window" after the built-in sign-in window. "firefox" is the older form.
-    private const string LegacyFirefoxSource = "firefox";
+    // browser, "window" after the built-in sign-in window. "firefox" is the older form.
     private const string WindowSource = "window";
 
     // YouTube's own sign-in link: Google sign-in, then www.youtube.com/signin sets the youtube.com
@@ -70,7 +69,7 @@ public sealed partial class LoginViewModel(InnerTubeClient api, SettingsStore st
         SignInOptions = options.OrderBy(o => o.Badge is null ? 1 : 0).ToList();
     }
 
-    /// <summary>Signed in from a browser whose session is re-read at every start ("Linked to Firefox").</summary>
+    /// <summary>Signed in using a linked browser's session ("Linked to Firefox").</summary>
     public bool IsLinkedToBrowser => api.IsLoggedIn && LinkedBrowser() is not null;
 
     public string? LinkedBrowserName => LinkedBrowser()?.Name;
@@ -78,8 +77,7 @@ public sealed partial class LoginViewModel(InnerTubeClient api, SettingsStore st
     private string SignInWindowData => Path.Combine(store.Directory, "SignIn");
 
     /// <summary>
-    /// Restores the session on startup. A Firefox-linked login is re-read from Firefox each time,
-    /// so Google's periodic cookie rotation never signs the app out.
+    /// Restores the session on startup, preferring a fresh import for Firefox-linked accounts.
     /// </summary>
     public void TryRestore()
     {
@@ -225,13 +223,7 @@ public sealed partial class LoginViewModel(InnerTubeClient api, SettingsStore st
     }
 
     /// <summary>The Firefox-family browser the saved session is linked to, if any.</summary>
-    private BrowserInfo? LinkedBrowser()
-    {
-        var source = store.Settings.CookieSource;
-        if (source == LegacyFirefoxSource) return new BrowserInfo("Firefox", DefaultBrowser.FirefoxProfiles);
-        if (source?.Split('|') is ["gecko", var name, var dir]) return new BrowserInfo(name, dir);
-        return null;
-    }
+    private BrowserInfo? LinkedBrowser() => GeckoCookies.LinkedBrowser(store.Settings.CookieSource);
 
     [RelayCommand]
     private void Login()
